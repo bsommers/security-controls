@@ -2,6 +2,12 @@
 
 All notable changes to the **Security Controls Library (`security-controls`)** are documented here.
 
+## [1.3.0] - 2026-12-02
+
+### Added
+- **Milestone M3 — Cross-Repo Compliance Gate (`security_controls.cli`)**:
+  - Added `security-controls verify-bundle` (`--profile`, `--component-def`, `--sar`) to validate cross-repo OSCAL `1.1.2` JSON artifacts against verbatim NIST schemas, paired with the `bsommers/security-assurance` (`v1.2.0`) reusable composite GitHub Action (`action.yml`).
+
 ## [1.2.0] - 2026-12-02
 
 ### Added

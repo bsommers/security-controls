@@ -153,3 +153,8 @@ def test_m2_cli_export_component_def_and_sar(tmp_path: Path) -> None:
     assert rc_sar == 0
     sar_doc = json.loads(sar_out.read_text(encoding="utf-8"))
     assert sar_doc["assessment-results"]["metadata"]["oscal-version"] == "1.1.2"
+
+    rc_verify = cli_main(
+        ["verify-bundle", "--component-def", str(comp_out), "--sar", str(sar_out)]
+    )
+    assert rc_verify == 0

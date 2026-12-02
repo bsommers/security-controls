@@ -13,6 +13,7 @@ from security_controls.oscal import (
     build_oscal_assessment_results,
     build_oscal_component_definition,
     build_oscal_profile,
+    validate_oscal_document_schema,
 )
 from security_controls.resolver import build_pattern_crosswalk, resolve_effective_profile
 
@@ -69,6 +70,14 @@ def build_parser() -> argparse.ArgumentParser:
     sar_p.add_argument("--use-case", action="append", default=None)
     sar_p.add_argument("--ssp-href", default="ssp.json")
     sar_p.add_argument("--output", type=Path, default=None)
+
+    ver_p = sub.add_parser(
+        "verify-bundle",
+        help="Validate OSCAL 1.1.2 component-definition, profile, or SAR JSON.",
+    )
+    ver_p.add_argument("--component-def", type=Path, default=None)
+    ver_p.add_argument("--sar", type=Path, default=None)
+    ver_p.add_argument("--profile", type=Path, default=None)
 
     sub.add_parser("crosswalk", help="Print MCP-001..008 -> NIST SP 800-53r5 crosswalk JSON.")
 
@@ -208,6 +217,29 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(rendered, end="")
         return 0
+
+    if args.command == "verify-bundle":
+        schema_dir = lib.root_dir / "schema"
+        checks: list[tuple[str, Path | None, Path]] = [
+            ("profile", args.profile, schema_dir / "oscal_profile_schema.json"),
+            (
+                "component-definition",
+                args.component_def,
+                schema_dir / "oscal_component_schema.json",
+            ),
+            ("assessment-results", args.sar, schema_dir / "oscal_assessment-results_schema.json"),
+        ]
+        all_errors: list[str] = []
+        checked = 0
+        for label, doc_path, schema_path in checks:
+            if doc_path is None:
+                continue
+            checked += 1
+            doc = json.loads(doc_path.read_text(encoding="utf-8"))
+            for err in validate_oscal_document_schema(doc, schema_path):
+                all_errors.append(f"{label} ({doc_path}): {err}")
+        print(json.dumps({"checked": checked, "errors": all_errors}, indent=2))
+        return 0 if checked > 0 and not all_errors else 1
 
     if args.command == "crosswalk":
         print(json.dumps(build_pattern_crosswalk(lib), indent=2))

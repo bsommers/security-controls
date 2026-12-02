@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "security-controls"
-version = "1.2.0"
+version = "1.3.0"
 description = "Machine-validated NIST SP 800-53 Rev. 5 (Update 1) Security Controls & COSIS (Control Overlays for Super Intelligence Systems) Use-Case Overlay Library with OSCAL 1.1.2 export."
 readme = "README.md"
 requires-python = ">=3.11"
