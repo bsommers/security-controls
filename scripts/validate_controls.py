@@ -13,14 +13,17 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
+from security_controls.assessor import assess_forge_bundle  # noqa: E402
 from security_controls.full_index import (  # noqa: E402
     load_full_index,
     verify_core_controls_against_full_index,
 )
 from security_controls.loader import CatalogIntegrityError, load_library  # noqa: E402
 from security_controls.oscal import (  # noqa: E402
+    build_oscal_assessment_results,
+    build_oscal_component_definition,
     build_oscal_profile,
-    validate_oscal_profile_schema,
+    validate_oscal_document_schema,
 )
 from security_controls.resolver import resolve_effective_profile  # noqa: E402
 
@@ -66,8 +69,11 @@ def validate_all(root: Path = ROOT) -> list[str]:
             if tier not in VALID_SOURCE_TIERS:
                 errors.append(f"{uc_id}[{r_idx}]: invalid or missing source_tier {tier!r}")
 
-    # RS-3: Verify every COSIS overlay resolves cleanly & passes NIST OSCAL 1.1.2 JSON Schema
+    # RS-3 & M2: Verify every COSIS overlay resolves cleanly & passes NIST OSCAL 1.1.2 Schemas
     oscal_schema_path = root / "schema" / "oscal_profile_schema.json"
+    comp_schema_path = root / "schema" / "oscal_component_schema.json"
+    sar_schema_path = root / "schema" / "oscal_assessment-results_schema.json"
+    full_idx_for_comp = load_full_index(root) if full_idx_path.is_file() else None
     for uc_id in lib.use_cases:
         prof = resolve_effective_profile(lib, use_case_ids=[uc_id])
         oscal = build_oscal_profile(prof)
@@ -76,8 +82,29 @@ def validate_all(root: Path = ROOT) -> list[str]:
         if not oscal["profile"]["modify"]["set-parameters"]:
             errors.append(f"{uc_id}: expected non-empty OSCAL set-parameters")
         if oscal_schema_path.is_file():
-            for schema_err in validate_oscal_profile_schema(oscal, oscal_schema_path):
-                errors.append(f"{uc_id} OSCAL 1.1.2 schema error at {schema_err}")
+            for schema_err in validate_oscal_document_schema(oscal, oscal_schema_path):
+                errors.append(f"{uc_id} OSCAL 1.1.2 profile schema error at {schema_err}")
+        if comp_schema_path.is_file():
+            comp_doc = build_oscal_component_definition(prof, full_index=full_idx_for_comp)
+            for schema_err in validate_oscal_document_schema(comp_doc, comp_schema_path):
+                errors.append(f"{uc_id} OSCAL 1.1.2 component schema error at {schema_err}")
+
+    if sar_schema_path.is_file():
+        sample_manifest = {
+            "protocol_revision": "2026-07-28",
+            "auth": {"type": "bearer", "token_env": "API_TOKEN"},
+            "upstream": {"timeout_seconds": 10.0, "max_response_bytes": 32768},
+            "tools": [{"name": "get_incident", "annotations": {"destructiveHint": False}}],
+        }
+        sample_release = {
+            "container_image": "ghcr.io/bsommers/acme-incidents:2.0.1",
+            "governance": {"requires_appsec_destructive_signoff": False},
+            "oscal_assurance": {"open_poam_items": 0},
+        }
+        findings = assess_forge_bundle(lib, sample_manifest, sample_release)
+        sar_doc = build_oscal_assessment_results(findings)
+        for schema_err in validate_oscal_document_schema(sar_doc, sar_schema_path):
+            errors.append(f"SAR OSCAL 1.1.2 schema error at {schema_err}")
 
     # Verify relative links across all Markdown documentation
     for md_path in sorted(root.rglob("*.md")):

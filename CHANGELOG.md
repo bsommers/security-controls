@@ -2,6 +2,14 @@
 
 All notable changes to the **Security Controls Library (`security-controls`)** are documented here.
 
+## [1.2.0] - 2026-12-02
+
+### Added
+- **Milestone M2 — Official NIST OSCAL `1.1.2` Component Definition & Assessment Results (SAR) Schema Gate (`security_controls.oscal`, `security_controls.cli`, `scripts/validate_controls.py`)**:
+  - Added verbatim NIST `v1.1.2` JSON Schemas `schema/oscal_component_schema.json` and `schema/oscal_assessment-results_schema.json` with SHA-256 digests recorded in `input/README.md`.
+  - Implemented `build_oscal_component_definition()` (enriched with 1,189-control `full-index.json` metadata), `build_oscal_assessment_results()`, and generalized `validate_oscal_document_schema()` supporting Profile, Component Definition, and Assessment Results validation (`0` errors).
+  - Added CLI subcommands `security-controls export-component-def` and `security-controls export-sar`, plus `tests/test_m2_component_and_sar.py`.
+
 ## [1.1.0] - 2026-11-21
 
 ### Added

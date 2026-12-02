@@ -9,7 +9,11 @@ from pathlib import Path
 from security_controls.assessor import assess_forge_bundle
 from security_controls.full_index import load_full_index
 from security_controls.loader import load_library
-from security_controls.oscal import build_oscal_profile
+from security_controls.oscal import (
+    build_oscal_assessment_results,
+    build_oscal_component_definition,
+    build_oscal_profile,
+)
 from security_controls.resolver import build_pattern_crosswalk, resolve_effective_profile
 
 
@@ -45,6 +49,26 @@ def build_parser() -> argparse.ArgumentParser:
     osc_p.add_argument("--baseline", default=None)
     osc_p.add_argument("--overlay-only", action="store_true")
     osc_p.add_argument("--output", type=Path, default=None)
+
+    comp_p = sub.add_parser(
+        "export-component-def",
+        help="Export a schema-verified OSCAL 1.1.2 Component Definition JSON.",
+    )
+    comp_p.add_argument("--use-case", action="append", required=True)
+    comp_p.add_argument("--baseline", default=None)
+    comp_p.add_argument("--overlay-only", action="store_true")
+    comp_p.add_argument("--component-title", default="MCP Server Forge Runtime")
+    comp_p.add_argument("--output", type=Path, default=None)
+
+    sar_p = sub.add_parser(
+        "export-sar",
+        help="Export a schema-verified OSCAL 1.1.2 Assessment Results (SAR) JSON.",
+    )
+    sar_p.add_argument("--manifest", type=Path, required=True)
+    sar_p.add_argument("--release-artifacts", type=Path, required=True)
+    sar_p.add_argument("--use-case", action="append", default=None)
+    sar_p.add_argument("--ssp-href", default="ssp.json")
+    sar_p.add_argument("--output", type=Path, default=None)
 
     sub.add_parser("crosswalk", help="Print MCP-001..008 -> NIST SP 800-53r5 crosswalk JSON.")
 
@@ -136,6 +160,51 @@ def main(argv: list[str] | None = None) -> int:
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_text(rendered, encoding="utf-8")
             print(f"Wrote OSCAL 1.1.2 profile ({len(prof.controls)} controls) to {args.output}")
+        else:
+            print(rendered, end="")
+        return 0
+
+    if args.command == "export-component-def":
+        prof = resolve_effective_profile(
+            lib,
+            use_case_ids=args.use_case,
+            baseline=args.baseline,
+            overlay_only=bool(args.overlay_only),
+        )
+        full_idx = load_full_index(lib.root_dir)
+        comp_doc = build_oscal_component_definition(
+            prof,
+            component_title=args.component_title,
+            full_index=full_idx,
+        )
+        rendered = json.dumps(comp_doc, indent=2) + "\n"
+        if args.output is not None:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(rendered, encoding="utf-8")
+            print(
+                f"Wrote OSCAL 1.1.2 component-definition ({len(prof.controls)} controls) "
+                f"to {args.output}"
+            )
+        else:
+            print(rendered, end="")
+        return 0
+
+    if args.command == "export-sar":
+        manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
+        rel = json.loads(args.release_artifacts.read_text(encoding="utf-8"))
+        use_cases = (
+            tuple(args.use_case) if args.use_case else ("UC-AGENT-SINGLE", "UC-DEV")
+        )
+        findings = assess_forge_bundle(lib, manifest, rel, use_case_ids=use_cases)
+        sar_doc = build_oscal_assessment_results(findings, ssp_href=args.ssp_href)
+        rendered = json.dumps(sar_doc, indent=2) + "\n"
+        if args.output is not None:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(rendered, encoding="utf-8")
+            print(
+                f"Wrote OSCAL 1.1.2 assessment-results ({len(findings)} findings) "
+                f"to {args.output}"
+            )
         else:
             print(rendered, end="")
         return 0
